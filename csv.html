@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSV Viewer — IDE Edition</title>
+  <style>
+    :root {
+      --bg-editor: #ffffff;
+      --bg-chrome: #f6f8fa;
+      --bg-chrome-hover: #eaeef2;
+      --bg-header-row: #f8fafc;
+      --bg-gutter: #fafbfc;
+      --bg-row-hover: #f3f8ff;
+      --border-color: #d0d7de;
+      --border-subtle: #e8ecef;
+      --text-primary: #1f2328;
+      --text-secondary: #656d76;
+      --text-muted: #8c959f;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg-editor);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    .ide-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      background: var(--bg-editor);
+    }
+
+    /* Top IDE Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 42px;
+      padding: 0 12px;
+      background-color: var(--bg-chrome);
+      border-bottom: 1px solid var(--border-color);
+      user-select: none;
+      gap: 12px;
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .app-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .app-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #ddf4ff;
+      color: var(--accent);
+      border: 1px solid #b6e3ff;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background: var(--border-color);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 10px;
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 5px;
+      cursor: pointer;
+      border: 1px solid var(--border-color);
+      background: var(--bg-editor);
+      color: var(--text-primary);
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn:hover {
+      background: var(--bg-chrome-hover);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-input {
+      height: 28px;
+      width: 220px;
+      padding: 0 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      background: var(--bg-editor);
+      color: var(--text-primary);
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(9, 105, 218, 0.15);
+    }
+
+    .search-input:disabled {
+      background: var(--bg-chrome);
+      cursor: not-allowed;
+    }
+
+    /* Editor Tab Strip */
+    .tab-bar {
+      display: flex;
+      align-items: flex-end;
+      height: 32px;
+      padding: 0 12px;
+      background: var(--bg-chrome);
+      border-bottom: 1px solid var(--border-color);
+      gap: 4px;
+    }
+
+    .tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 12px;
+      background: var(--bg-editor);
+      border: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--bg-editor);
+      border-top-left-radius: 5px;
+      border-top-right-radius: 5px;
+      margin-bottom: -1px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .tab-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #1a7f37;
+    }
+
+    /* Main Editor Viewport */
+    .editor-area {
+      flex: 1;
+      overflow: auto;
+      background: var(--bg-editor);
+      position: relative;
+    }
+
+    .editor-area.drag-over {
+      outline: 2px dashed var(--accent);
+      outline-offset: -8px;
+      background: #f3f8ff;
+    }
+
+    /* Empty State */
+    .empty-state {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      color: var(--text-secondary);
+    }
+
+    .empty-icon {
+      width: 48px;
+      height: 48px;
+      margin-bottom: 14px;
+      color: var(--text-muted);
+    }
+
+    .empty-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .empty-subtitle {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 18px;
+      max-width: 380px;
+      line-height: 1.5;
+    }
+
+    .shortcut-hint {
+      margin-top: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* CSV Data Table */
+    table.csv-table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: max-content;
+      min-width: 100%;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.45;
+      background: var(--bg-editor);
+    }
+
+    table.csv-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--bg-header-row);
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: left;
+      padding: 7px 12px;
+      border-right: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-color);
+      white-space: nowrap;
+    }
+
+    table.csv-table th.row-gutter,
+    table.csv-table td.row-gutter {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      width: 52px;
+      min-width: 52px;
+      text-align: right;
+      padding: 5px 10px;
+      background: var(--bg-gutter);
+      color: var(--text-muted);
+      border-right: 1px solid var(--border-color);
+      border-bottom: 1px solid var(--border-subtle);
+      user-select: none;
+    }
+
+    table.csv-table thead th.row-gutter {
+      z-index: 3;
+      background: var(--bg-header-row);
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    table.csv-table tbody td:not(.row-gutter) {
+      padding: 5px 12px;
+      border-right: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      max-width: 420px;
+      vertical-align: top;
+    }
+
+    table.csv-table tbody tr:hover td:not(.row-gutter) {
+      background: var(--bg-row-hover);
+    }
+
+    table.csv-table tbody tr:hover td.row-gutter {
+      color: var(--text-primary);
+      background: #eef2f6;
+    }
+
+    .cell-empty {
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* Bottom Status Bar */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 24px;
+      padding: 0 12px;
+      background: var(--bg-chrome);
+      border-top: 1px solid var(--border-color);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    #fileInput {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="ide-shell">
+    <!-- Hidden File Picker -->
+    <input type="file" id="fileInput" accept=".csv,text/csv" />
+
+    <!-- Top IDE Toolbar -->
+    <header class="toolbar">
+      <div class="toolbar-left">
+        <div class="app-title">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M1.75 1h12.5c.966 0 1.75.784 1.75 1.75v10.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25V2.75C0 1.784.784 1 1.75 1ZM1.5 2.75v10.5c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25V2.75a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25ZM3 5.25a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 0 1.5h-8.5A.75.75 0 0 1 3 5.25Zm0 3a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 0 1.5h-8.5A.75.75 0 0 1 3 8.25Zm0 3a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1-.75-.75Z"/>
+          </svg>
+          <span>CSV Viewer</span>
+          <span class="app-badge">IDE</span>
+        </div>
+        <div class="divider-v"></div>
+        <button id="openFileBtn" class="btn btn-primary" type="button">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.216.784 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1H1.75Z"/>
+          </svg>
+          Open CSV File
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <input
+          type="search"
+          id="filterInput"
+          class="search-input"
+          placeholder="Filter rows..."
+          disabled
+          aria-label="Filter CSV rows"
+        />
+      </div>
+    </header>
+
+    <!-- Tab Bar -->
+    <div class="tab-bar">
+      <div class="tab">
+        <span class="tab-dot" id="tabDot" style="opacity: 0.3;"></span>
+        <span id="tabFileName">untitled.csv</span>
+      </div>
+    </div>
+
+    <!-- Main White Editor Area -->
+    <main class="editor-area" id="editorArea">
+      <div class="empty-state" id="emptyState">
+        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+        </svg>
+        <div class="empty-title">No CSV File Open</div>
+        <div class="empty-subtitle">
+          Open a <code>.csv</code> file using the button below or drag and drop it directly into the editor workspace.
+        </div>
+        <button id="emptyOpenBtn" class="btn btn-primary" type="button">Open CSV File…</button>
+        <div class="shortcut-hint">Supports quoted fields, multiline cells, and UTF-8</div>
+      </div>
+
+      <div id="tableContainer"></div>
+    </main>
+
+    <!-- IDE Status Bar -->
+    <footer class="status-bar">
+      <div class="status-group">
+        <span id="statusState">Ready</span>
+        <span id="statusFileSize"></span>
+      </div>
+      <div class="status-group">
+        <span id="statusDimensions">0 rows × 0 cols</span>
+        <span>UTF-8</span>
+        <span>CSV</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const openFileBtn = document.getElementById("openFileBtn");
+    const emptyOpenBtn = document.getElementById("emptyOpenBtn");
+    const filterInput = document.getElementById("filterInput");
+    const editorArea = document.getElementById("editorArea");
+    const emptyState = document.getElementById("emptyState");
+    const tableContainer = document.getElementById("tableContainer");
+    const tabFileName = document.getElementById("tabFileName");
+    const tabDot = document.getElementById("tabDot");
+    const statusState = document.getElementById("statusState");
+    const statusFileSize = document.getElementById("statusFileSize");
+    const statusDimensions = document.getElementById("statusDimensions");
+
+    let parsedHeaders = [];
+    let parsedRows = [];
+
+    // Trigger hidden file input
+    openFileBtn.addEventListener("click", () => fileInput.click());
+    emptyOpenBtn.addEventListener("click", () => fileInput.click());
+
+    fileInput.addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      if (file) {
+        loadCSVFile(file);
+      }
+      fileInput.value = "";
+    });
+
+    // Drag and drop support
+    editorArea.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      editorArea.classList.add("drag-over");
+    });
+
+    editorArea.addEventListener("dragleave", () => {
+      editorArea.classList.remove("drag-over");
+    });
+
+    editorArea.addEventListener("drop", (e) => {
+      e.preventDefault();
+      editorArea.classList.remove("drag-over");
+      const file = e.dataTransfer.files[0];
+      if (file) {
+        loadCSVFile(file);
+      }
+    });
+
+    // Live row filtering
+    filterInput.addEventListener("input", () => {
+      const query = filterInput.value.trim().toLowerCase();
+      if (!query) {
+        renderTable(parsedHeaders, parsedRows);
+        updateStatusCount(parsedRows.length, parsedHeaders.length);
+        return;
+      }
+
+      const filtered = parsedRows.filter((row) =>
+        row.some((cell) => cell.toLowerCase().includes(query))
+      );
+      renderTable(parsedHeaders, filtered);
+      updateStatusCount(filtered.length, parsedHeaders.length, parsedRows.length);
+    });
+
+    function loadCSVFile(file) {
+      statusState.textContent = "Reading file...";
+      const reader = new FileReader();
+
+      reader.onload = (e) => {
+        const text = e.target.result;
+        const matrix = parseCSV(text);
+
+        if (matrix.length === 0) {
+          parsedHeaders = [];
+          parsedRows = [];
+          tableContainer.innerHTML = "";
+          emptyState.style.display = "flex";
+          statusState.textContent = "Empty file";
+          return;
+        }
+
+        // Normalize column count across all rows
+        const maxCols = matrix.reduce((max, row) => Math.max(max, row.length), 0);
+        const normalized = matrix.map((row) => {
+          const copy = row.slice();
+          while (copy.length < maxCols) copy.push("");
+          return copy;
+        });
+
+        parsedHeaders = normalized[0];
+        parsedRows = normalized.slice(1);
+
+        emptyState.style.display = "none";
+        tabFileName.textContent = file.name;
+        tabDot.style.opacity = "1";
+        filterInput.disabled = false;
+        filterInput.value = "";
+
+        renderTable(parsedHeaders, parsedRows);
+
+        statusState.textContent = "Loaded";
+        statusFileSize.textContent = formatBytes(file.size);
+        updateStatusCount(parsedRows.length, parsedHeaders.length);
+      };
+
+      reader.onerror = () => {
+        statusState.textContent = "Error reading file";
+      };
+
+      reader.readAsText(file);
+    }
+
+    /**
+     * RFC 4180 compliant CSV parser supporting quotes, escaped quotes (""),
+     * and embedded newlines.
+     */
+    function parseCSV(text) {
+      // Strip UTF-8 BOM if present
+      if (text.charCodeAt(0) === 0xfeff) {
+        text = text.slice(1);
+      }
+
+      const rows = [];
+      let currentRow = [];
+      let currentField = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        const nextChar = text[i + 1];
+
+        if (inQuotes) {
+          if (char === '"' && nextChar === '"') {
+            currentField += '"';
+            i++;
+          } else if (char === '"') {
+            inQuotes = false;
+          } else {
+            currentField += char;
+          }
+        } else {
+          if (char === '"') {
+            inQuotes = true;
+          } else if (char === ",") {
+            currentRow.push(currentField);
+            currentField = "";
+          } else if (char === "\r" && nextChar === "\n") {
+            currentRow.push(currentField);
+            rows.push(currentRow);
+            currentRow = [];
+            currentField = "";
+            i++;
+          } else if (char === "\n" || char === "\r") {
+            currentRow.push(currentField);
+            rows.push(currentRow);
+            currentRow = [];
+            currentField = "";
+          } else {
+            currentField += char;
+          }
+        }
+      }
+
+      // Push trailing field/row if file didn't end with newline
+      if (currentField.length > 0 || currentRow.length > 0) {
+        currentRow.push(currentField);
+        rows.push(currentRow);
+      }
+
+      return rows;
+    }
+
+    function renderTable(headers, rows) {
+      const table = document.createElement("table");
+      table.className = "csv-table";
+
+      // Table Head
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+
+      const gutterHeader = document.createElement("th");
+      gutterHeader.className = "row-gutter";
+      gutterHeader.textContent = "#";
+      headRow.appendChild(gutterHeader);
+
+      headers.forEach((headerText, colIndex) => {
+        const th = document.createElement("th");
+        th.textContent = headerText !== "" ? headerText : `Column ${colIndex + 1}`;
+        headRow.appendChild(th);
+      });
+
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      // Table Body
+      const tbody = document.createElement("tbody");
+      const fragment = document.createDocumentFragment();
+
+      rows.forEach((row, rowIndex) => {
+        const tr = document.createElement("tr");
+
+        const gutterCell = document.createElement("td");
+        gutterCell.className = "row-gutter";
+        gutterCell.textContent = String(rowIndex + 1);
+        tr.appendChild(gutterCell);
+
+        row.forEach((cellValue) => {
+          const td = document.createElement("td");
+          if (cellValue === "") {
+            td.innerHTML = '<span class="cell-empty">null</span>';
+          } else {
+            td.textContent = cellValue;
+          }
+          tr.appendChild(td);
+        });
+
+        fragment.appendChild(tr);
+      });
+
+      tbody.appendChild(fragment);
+      table.appendChild(tbody);
+
+      tableContainer.innerHTML = "";
+      tableContainer.appendChild(table);
+    }
+
+    function updateStatusCount(visibleRows, cols, totalRows = null) {
+      if (totalRows !== null && visibleRows !== totalRows) {
+        statusDimensions.textContent = `${visibleRows} / ${totalRows} rows × ${cols} cols`;
+      } else {
+        statusDimensions.textContent = `${visibleRows} rows × ${cols} cols`;
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+  </script>
+</body>
+</html>
